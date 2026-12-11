@@ -151,9 +151,10 @@ const MESES = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto"
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const K = (f, s, a) => f + "|" + s + "|" + a;
+const nrm = s => String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
 const buscar = (lst, id) => lst.find(x => x.id === id) || { id, nombre: String(id) };
 
-let estado = { cupos: 2, completo: false, sedes: [], arreglos: [], days: [], reservas: {}, claveRequerida: false };
+let estado = { cupos: 2, completo: false, sedes: [], arreglos: [], days: [], reservas: {}, participantes: [], claveRequerida: false };
 let cargado = false;
 let diaSel = null;   // dia mostrado en la vista publica
 let sel = null;      // celda que se esta inscribiendo
@@ -188,6 +189,7 @@ function demo(p) {
   const SEDES = [{ id: 1, nombre: "Parque Libertadores" }, { id: 2, nombre: "Sede 2" }, { id: 3, nombre: "Sede 3" },
                  { id: 4, nombre: "Sede 4" }, { id: 5, nombre: "Sede 5" }, { id: 6, nombre: "Sede 6" }];
   const ARR = [{ id: 1, nombre: "06-08 AM" }, { id: 2, nombre: "08-10 AM" }, { id: 3, nombre: "10-12 M" }, { id: 4, nombre: "02-04 PM" }];
+  const PART = ["Andres Gomez", "Berta Diaz", "Jesus Mora", "Juan Perez", "Julio Rios", "Luis Castro", "Maria Lopez", "Martin Ruiz", "Oscar Rojas"];
   const raw = JSON.parse(localStorage.getItem("arreglos_demo") || '{"res":{},"bloq":[]}');
   const save = () => localStorage.setItem("arreglos_demo", JSON.stringify(raw));
   const pad = n => (n < 10 ? "0" : "") + n;
@@ -196,7 +198,7 @@ function demo(p) {
     const d = new Date(); d.setDate(d.getDate() + i);
     cand.push(d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()));
   }
-  const base = () => ({ ok: true, cupos: CUPOS, completo: false, sedes: SEDES, arreglos: ARR, reservas: raw.res });
+  const base = () => ({ ok: true, cupos: CUPOS, completo: false, sedes: SEDES, arreglos: ARR, reservas: raw.res, participantes: PART });
   const est = () => Object.assign(base(), { days: cand.filter(f => !raw.bloq.includes(f)), claveRequerida: false });
   const adm = () => Object.assign(base(), { dias: cand.map(f => ({ fecha: f, bloqueado: raw.bloq.includes(f) })) });
   if (p.action === "state") return est();
@@ -205,7 +207,14 @@ function demo(p) {
     const noms = (p.nombres || []).map(s => String(s).trim()).filter(Boolean);
     if (!noms.length || noms.some(n => n.length < 3)) return { ok: false, error: "Escribe nombre y apellido de cada persona." };
     const ya = raw.res[k] || [];
+    const fuera = noms.find(n => !PART.some(x => nrm(x) === nrm(n)));
+    if (fuera) return Object.assign(est(), { ok: false, error: fuera + " no está en la lista de participantes." });
     if (ya.length + noms.length > CUPOS) return Object.assign(est(), { ok: false, error: "Ese arreglo ya no tiene cupo suficiente." });
+    for (const s of SEDES) {
+      const l = (raw.res[K(p.fecha, s.id, p.arreglo)] || []).map(nrm);
+      const c = noms.find(n => l.includes(nrm(n)));
+      if (c) return Object.assign(est(), { ok: false, error: c + " ya está inscrito(a) en el arreglo " + p.arreglo + " en " + s.nombre + " ese día. No puede estar en dos sedes a la misma hora." });
+    }
     raw.res[k] = ya.concat(noms); save(); return est();
   }
   if (p.adminKey !== "admin") return { ok: false, error: "Clave incorrecta." };
@@ -249,7 +258,7 @@ function tabla(f, data, admin) {
 }
 
 function aplicar(r) {
-  estado = { cupos: r.cupos, completo: !!r.completo, sedes: r.sedes, arreglos: r.arreglos, days: r.days, reservas: r.reservas, claveRequerida: !!r.claveRequerida };
+  estado = { cupos: r.cupos, completo: !!r.completo, sedes: r.sedes, arreglos: r.arreglos, days: r.days, reservas: r.reservas, participantes: r.participantes || [], claveRequerida: !!r.claveRequerida };
   cargado = true;
   dibujar();
 }
@@ -286,16 +295,25 @@ function abrir(f, s, a) {
   $("subCita").textContent = buscar(estado.sedes, s).nombre + " — " + etiqueta(f);
   $("ya").hidden = !noms.length;
   $("ya").textContent = "Ya inscrito(s): " + noms.join(", ");
+  // Quien ya esta en este mismo arreglo (en cualquier sede) no aparece en la lista
+  const ocupados = {};
+  estado.sedes.forEach(sd => (estado.reservas[K(f, sd.id, a)] || []).forEach(n => { ocupados[nrm(n)] = true; }));
+  const disp = estado.participantes.filter(n => !ocupados[nrm(n)]);
   let h = "";
-  for (let i = 0; i < libres; i++) {
-    const opc = i > 0 && !estado.completo ? " (opcional)" : "";
-    h += '<label for="p' + i + '">Persona ' + (noms.length + i + 1) + opc + ': nombre y apellido</label>' +
-         '<input id="p' + i + '" class="pnom" autocomplete="off">';
+  if (!estado.participantes.length) h = '<p class="sub">Aún no hay participantes inscritos en el formulario.</p>';
+  else if (!disp.length) h = '<p class="sub">Todas las personas de la lista ya están en este arreglo a esta hora.</p>';
+  else {
+    const opts = '<option value="">— Elige una persona —</option>' + disp.map(n => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join("");
+    for (let i = 0; i < libres; i++) {
+      const opc = i > 0 && !estado.completo ? " (opcional)" : "";
+      h += '<label for="p' + i + '">Persona ' + (noms.length + i + 1) + opc + '</label><select id="p' + i + '" class="pnom">' + opts + '</select>';
+    }
   }
   $("campos").innerHTML = h;
+  const hayLista = disp.length > 0;
   $("clave").value = "";
-  $("campoClave").hidden = !estado.claveRequerida;
-  $("formCita").hidden = false; $("okCita").hidden = false; $("okCita").disabled = false;
+  $("campoClave").hidden = !estado.claveRequerida || !hayLista;
+  $("formCita").hidden = false; $("okCita").hidden = !hayLista; $("okCita").disabled = false;
   $("cerrarCita").textContent = "Cerrar";
   $("msgCita").textContent = ""; $("msgCita").className = "msg";
   $("dlgCita").showModal();
@@ -306,9 +324,9 @@ $("okCita").onclick = async () => {
   const ins = [...document.querySelectorAll("#campos .pnom")].map(i => i.value.trim().replace(/\s+/g, " "));
   const nombres = ins.filter(Boolean);
   msg.className = "msg";
-  if (!ins[0]) { msg.textContent = "Escribe el nombre y apellido de la primera persona."; return; }
-  if (nombres.some(n => n.length < 3)) { msg.textContent = "Escribe nombre y apellido de cada persona."; return; }
-  if (estado.completo && nombres.length < ins.length) { msg.textContent = "Debes inscribir " + ins.length + " personas en este arreglo."; return; }
+  if (!ins[0]) { msg.textContent = "Elige la primera persona de la lista."; return; }
+  if (new Set(nombres.map(nrm)).size < nombres.length) { msg.textContent = "Elegiste la misma persona dos veces."; return; }
+  if (estado.completo && nombres.length < ins.length) { msg.textContent = "Debes elegir " + ins.length + " personas en este arreglo."; return; }
   $("okCita").disabled = true; msg.textContent = "Inscribiendo…";
   try {
     const r = await api({ action: "book", fecha: sel.f, sede: sel.s, arreglo: sel.a, nombres, key: $("clave").value.trim() });
