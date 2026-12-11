@@ -143,7 +143,7 @@
    Si la dejas vacia, la pagina funciona en MODO DE PRUEBA (solo en este navegador):
    sin clave para inscribirse, clave de administrador = "admin".
    (Sedes, arreglos, cupos y dias reales se cambian en apps-script-arreglos.gs.) */
-const API_URL = "";
+const API_URL = "https://script.google.com/macros/s/AKfycbyrvSQD2-909qzJU1lN_K22Hw0VSMWMbkWr2vLOgcJlN5NYk9yNrrJczzbX5T3Jpy6MVA/exec";
 const TITULO = "Agenda de arreglos";
 /* ======================================= */
 const DIAS_N = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
@@ -206,12 +206,6 @@ function demo(p) {
     if (!noms.length || noms.some(n => n.length < 3)) return { ok: false, error: "Escribe nombre y apellido de cada persona." };
     const ya = raw.res[k] || [];
     if (ya.length + noms.length > CUPOS) return Object.assign(est(), { ok: false, error: "Ese arreglo ya no tiene cupo suficiente." });
-    const nrm = s => String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, "");
-    for (const s of SEDES) {
-      const l = (raw.res[K(p.fecha, s.id, p.arreglo)] || []).map(nrm);
-      const c = noms.find(n => l.includes(nrm(n)));
-      if (c) return Object.assign(est(), { ok: false, error: c + " ya está inscrito(a) en el arreglo " + p.arreglo + " en " + s.nombre + " ese día. No puede estar en dos sedes a la misma hora." });
-    }
     raw.res[k] = ya.concat(noms); save(); return est();
   }
   if (p.adminKey !== "admin") return { ok: false, error: "Clave incorrecta." };
