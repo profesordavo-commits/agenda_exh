@@ -71,6 +71,9 @@
   .cfg summary { cursor:pointer; font-weight:600; font-size:14px; }
   .cfgrow { display:flex; align-items:center; gap:12px; padding:6px 0; border-top:1px solid #f0eee6; font-size:14px; margin-top:6px; }
   .cfgrow .n { flex:1; }
+  .cfgrow.cambio { background:#fff8dc; border-radius:6px; }
+  .cfgres { margin-top:8px; font-size:13px; line-height:1.5; background:#faeeda; color:#633806; border-radius:8px; padding:8px 10px; }
+  .cfgres:empty { display:none; }
   .cfgrow label { display:flex; align-items:center; gap:5px; margin:0; font-size:13px; color:#333; }
   .cfgrow input { width:auto; padding:0; }
   dialog.ancho { width:min(96vw,760px); }
@@ -161,7 +164,10 @@
       <button id="btnBloq">Bloquear día</button>
     </div>
     <div class="admin-box" id="listaAdmin"></div>
-    <details class="cfg"><summary>Configurar sedes (resaltar / ocultar)</summary><div id="cfgLista"></div></details>
+    <details class="cfg"><summary>Configurar sedes (resaltar / ocultar)</summary><div id="cfgLista"></div>
+      <div class="cfgres" id="cfgResumen"></div>
+      <div class="btns"><button id="cfgDescartar" disabled>Descartar</button><button class="ok" id="cfgAplicar" disabled>Aplicar cambios</button></div>
+    </details>
     <div class="msg bien" id="msgPanel"></div>
     <div class="btns">
       <button id="btnMatriz">Actualizar hoja Matriz</button>
@@ -199,6 +205,7 @@ let cargado = false;
 let diaSel = null;   // dia mostrado en la vista publica
 let sel = null;      // celda que se esta inscribiendo
 let claveAdmin = null, adm = null, admDia = null;
+let pend = {};   // cambios de sedes marcados y aun sin aplicar: "id|campo" -> true/false
 
 function partes(f) { return f.split("-").map(Number); }
 function etiqueta(f) { const [y, m, d] = partes(f); return DIAS_N[new Date(y, m - 1, d).getDay()] + " " + d + " de " + MESES[m - 1]; }
@@ -270,7 +277,8 @@ function demo(p) {
   }
   if (p.action === "block" && !raw.bloq.includes(p.fecha)) { raw.bloq.push(p.fecha); save(); }
   if (p.action === "unblock") { raw.bloq = raw.bloq.filter(f => f !== p.fecha); save(); }
-  if (p.action === "sede_config") { const c = raw.sedes[p.sede] = raw.sedes[p.sede] || {}; c[p.campo] = !!p.valor; save(); }
+  if (p.action === "sedes_lote") { (p.cambios || []).forEach(c => { const o = raw.sedes[c.sede] = raw.sedes[c.sede] || {}; o[c.campo] = !!c.valor; }); save();
+    return Object.assign(adm(), { mensaje: (p.cambios || []).length + " cambio(s) aplicado(s)." }); }
   if (p.action === "matriz") return Object.assign(adm(), { mensaje: "En modo de prueba no hay hoja Matriz." });
   return adm();
 }
@@ -411,11 +419,15 @@ $("okCita").onclick = async () => {
 
 /* ---------- Administrador ---------- */
 $("btnAdmin").onclick = () => {
+  pend = {};
   $("loginAdmin").hidden = false; $("panelAdmin").hidden = true;
   $("claveAdmin").value = ""; $("msgAdmin").textContent = "";
   $("dlgAdmin").showModal();
 };
-$("cerrarAdmin1").onclick = $("cerrarAdmin2").onclick = () => { claveAdmin = null; $("dlgAdmin").close(); };
+$("cerrarAdmin1").onclick = $("cerrarAdmin2").onclick = () => {
+  if (Object.keys(pend).length && !confirm("Hay cambios de sedes sin aplicar. ¿Cerrar y descartarlos?")) return;
+  pend = {}; claveAdmin = null; $("dlgAdmin").close();
+};
 $("entrarAdmin").onclick = async () => {
   const k = $("claveAdmin").value;
   try {
@@ -437,13 +449,52 @@ function pintarAdmin(r) {
     esc(etiqueta(d.fecha)) + (d.bloqueado ? ' (bloqueado)' : '') + '</option>').join("");
   $("msgPanel").textContent = r.mensaje || "";
   pintarDiaAdmin();
-  $("cfgLista").innerHTML = r.sedes.map(s => '<div class="cfgrow"><span class="n">' + s.id + '. ' + esc(s.nombre) + '</span>' +
-    '<label><input type="checkbox" data-c="resaltada" data-s="' + s.id + '"' + (s.resaltada ? ' checked' : '') + '> Resaltar</label>' +
-    '<label><input type="checkbox" data-c="oculta" data-s="' + s.id + '"' + (s.oculta ? ' checked' : '') + '> Ocultar</label></div>').join("");
+  pintarCfg();
+}
+
+/* ---------- Configurar sedes: se marca, se revisa el resumen y se aplica TODO de una vez ---------- */
+const kp = (id, c) => id + "|" + c;
+function resumenCambios() {
+  const out = [];
+  adm.sedes.forEach(s => {
+    const a = kp(s.id, "resaltada"), b = kp(s.id, "oculta");
+    if (a in pend) out.push("• " + s.id + ". " + s.nombre + ": " + (pend[a] ? "resaltar" : "quitar resaltado"));
+    if (b in pend) out.push("• " + s.id + ". " + s.nombre + ": " + (pend[b] ? "ocultar" : "volver a mostrar"));
+  });
+  return out;
+}
+function pintarCfg() {
+  const val = (s, c) => { const k = kp(s.id, c); return k in pend ? pend[k] : !!s[c]; };
+  $("cfgLista").innerHTML = adm.sedes.map(s => {
+    const cambio = kp(s.id, "resaltada") in pend || kp(s.id, "oculta") in pend;
+    return '<div class="cfgrow' + (cambio ? ' cambio' : '') + '"><span class="n">' + s.id + '. ' + esc(s.nombre) + '</span>' +
+      '<label><input type="checkbox" data-c="resaltada" data-s="' + s.id + '"' + (val(s, "resaltada") ? ' checked' : '') + '> Resaltar</label>' +
+      '<label><input type="checkbox" data-c="oculta" data-s="' + s.id + '"' + (val(s, "oculta") ? ' checked' : '') + '> Ocultar</label></div>';
+  }).join("");
+  const lst = resumenCambios();
+  $("cfgResumen").innerHTML = lst.length ? "<b>Cambios sin aplicar (" + lst.length + "):</b><br>" + lst.map(esc).join("<br>") : "";
+  $("cfgAplicar").disabled = $("cfgDescartar").disabled = !lst.length;
+  $("cfgAplicar").textContent = lst.length ? "Aplicar " + lst.length + (lst.length === 1 ? " cambio" : " cambios") : "Aplicar cambios";
 }
 $("cfgLista").onchange = ev => {
   const i = ev.target; if (!i.dataset || !i.dataset.c) return;
-  accionAdmin({ action: "sede_config", sede: +i.dataset.s, campo: i.dataset.c, valor: i.checked });
+  const s = adm.sedes.find(x => x.id === +i.dataset.s), k = kp(s.id, i.dataset.c);
+  if (i.checked === !!s[i.dataset.c]) delete pend[k]; else pend[k] = i.checked;
+  pintarCfg();
+};
+$("cfgDescartar").onclick = () => { pend = {}; pintarCfg(); };
+$("cfgAplicar").onclick = async () => {
+  const lst = resumenCambios(); if (!lst.length) return;
+  if (!confirm("Se aplicarán estos cambios:\n\n" + lst.join("\n") + "\n\n¿Aplicar ahora?")) return;
+  const cambios = Object.keys(pend).map(k => { const [id, c] = k.split("|"); return { sede: +id, campo: c, valor: pend[k] }; });
+  $("cfgAplicar").disabled = $("cfgDescartar").disabled = true;
+  $("cfgAplicar").textContent = "Aplicando…";
+  $("msgPanel").textContent = "Aplicando cambios…";
+  try {
+    const r = await api({ action: "sedes_lote", adminKey: claveAdmin, cambios });
+    if (r.ok) { pend = {}; pintarAdmin(r); }
+    else { $("msgPanel").textContent = ""; alert((r.error || "No se pudo aplicar.") + "\nTus cambios siguen marcados: intenta de nuevo."); pintarCfg(); }
+  } catch (e) { $("msgPanel").textContent = ""; alert(errTxt(e) + "\nTus cambios siguen marcados: intenta de nuevo."); pintarCfg(); }
 };
 function pintarDiaAdmin() {
   if (!admDia) { $("listaAdmin").innerHTML = '<div class="vacio">Sin días.</div>'; $("btnBloq").hidden = true; return; }
