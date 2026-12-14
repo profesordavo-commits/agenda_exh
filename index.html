@@ -28,11 +28,15 @@
   .scroll, .scrolltop { overflow-x:auto; scrollbar-width:auto; scrollbar-color:#8a8880 #e6e4dc; }
   .scrolltop { overflow-y:hidden; height:18px; margin-bottom:4px; }
   .scrolltop div { height:1px; }
-  table { border-collapse:separate; border-spacing:6px; min-width:100%; }
+  table { border-collapse:separate; border-spacing:0; min-width:100%; }
   th { font-size:12px; font-weight:600; text-align:center; padding:2px 4px; vertical-align:bottom; }
   th small { display:block; font-weight:400; color:#666; }
-  .fija { position:sticky; left:0; background:#fff; z-index:1; text-align:left; min-width:110px; max-width:140px; vertical-align:middle; font-size:13px; }
-  td { padding:0; }
+  :root { --rc:#f4b400; --rcbg:#fdf0c8; }
+  tr.rel > th, tr.rel > td { background:var(--rcbg); }
+  tr.rel > th.fija { border-left:6px solid var(--rc); }
+  tr.oculta { opacity:.45; }
+  .fija { position:sticky; left:0; background:#fff; z-index:1; text-align:left; min-width:110px; max-width:140px; vertical-align:middle; font-size:13px; padding:3px 8px; }
+  td { padding:3px; }
   .celda { display:block; width:100%; min-width:100px; min-height:58px; border-radius:10px; font-size:13px; font-weight:600; padding:6px 4px; text-align:center; line-height:1.3; overflow-wrap:anywhere; border:1px solid; }
   button.celda { cursor:pointer; font-family:inherit; }
   .celda small { display:block; font-weight:400; font-size:11px; margin-top:2px; }
@@ -63,6 +67,12 @@
   .msg.bien { color:#0f6e56; }
 
   /* Administrador */
+  .cfg { margin-top:8px; border:1px solid #e5e3da; border-radius:10px; padding:6px 10px; }
+  .cfg summary { cursor:pointer; font-weight:600; font-size:14px; }
+  .cfgrow { display:flex; align-items:center; gap:12px; padding:6px 0; border-top:1px solid #f0eee6; font-size:14px; margin-top:6px; }
+  .cfgrow .n { flex:1; }
+  .cfgrow label { display:flex; align-items:center; gap:5px; margin:0; font-size:13px; color:#333; }
+  .cfgrow input { width:auto; padding:0; }
   dialog.ancho { width:min(96vw,760px); }
   .admin-top { display:flex; gap:8px; align-items:center; margin-top:8px; }
   .admin-top select { flex:1; }
@@ -151,6 +161,7 @@
       <button id="btnBloq">Bloquear día</button>
     </div>
     <div class="admin-box" id="listaAdmin"></div>
+    <details class="cfg"><summary>Configurar sedes (resaltar / ocultar)</summary><div id="cfgLista"></div></details>
     <div class="msg bien" id="msgPanel"></div>
     <div class="btns">
       <button id="btnMatriz">Actualizar hoja Matriz</button>
@@ -174,6 +185,13 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const K = (f, s, a) => f + "|" + s + "|" + a;
 const nrm = s => String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+const colorOk = c => /^#[0-9a-fA-F]{6}$/.test(c || "");
+function aplicarColor(hex) {
+  if (!colorOk(hex)) return;
+  const n = parseInt(hex.slice(1), 16), m = c => Math.round(c + (255 - c) * 0.8), st = document.documentElement.style;
+  st.setProperty("--rc", hex);
+  st.setProperty("--rcbg", "rgb(" + m(n >> 16) + "," + m((n >> 8) & 255) + "," + m(n & 255) + ")");
+}
 const buscar = (lst, id) => lst.find(x => x.id === id) || { id, nombre: String(id) };
 
 let estado = { cupos: 2, completo: false, sedes: [], arreglos: [], days: [], reservas: {}, participantes: [], claveRequerida: false };
@@ -213,6 +231,7 @@ function demo(p) {
   const ARR = [{ id: 1, nombre: "06-08 AM" }, { id: 2, nombre: "08-10 AM" }, { id: 3, nombre: "10-12 M" }, { id: 4, nombre: "02-04 PM" }];
   const PART = ["Andres Gomez", "Berta Diaz", "Jesus Mora", "Juan Perez", "Julio Rios", "Luis Castro", "Maria Lopez", "Martin Ruiz", "Oscar Rojas"];
   const raw = JSON.parse(localStorage.getItem("arreglos_demo") || '{"res":{},"bloq":[]}');
+  raw.sedes = raw.sedes || {};
   const save = () => localStorage.setItem("arreglos_demo", JSON.stringify(raw));
   const pad = n => (n < 10 ? "0" : "") + n;
   const cand = [];
@@ -220,11 +239,14 @@ function demo(p) {
     const d = new Date(); d.setDate(d.getDate() + i);
     cand.push(d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()));
   }
-  const base = () => ({ ok: true, cupos: CUPOS, completo: false, sedes: SEDES, arreglos: ARR, reservas: raw.res, participantes: PART });
-  const est = () => Object.assign(base(), { days: cand.filter(f => !raw.bloq.includes(f)), claveRequerida: false });
-  const adm = () => Object.assign(base(), { dias: cand.map(f => ({ fecha: f, bloqueado: raw.bloq.includes(f) })) });
+  const base = todas => ({ ok: true, cupos: CUPOS, completo: false, colorResalte: "#f4b400", arreglos: ARR, reservas: raw.res, participantes: PART,
+    sedes: SEDES.map(s => ({ id: s.id, nombre: s.nombre, oculta: !!(raw.sedes[s.id] || {}).oculta, resaltada: !!(raw.sedes[s.id] || {}).resaltada }))
+                .filter(s => todas || !s.oculta) });
+  const est = () => Object.assign(base(false), { days: cand.filter(f => !raw.bloq.includes(f)), claveRequerida: false });
+  const adm = () => Object.assign(base(true), { dias: cand.map(f => ({ fecha: f, bloqueado: raw.bloq.includes(f) })) });
   if (p.action === "state") return est();
   if (p.action === "book") {
+    if ((raw.sedes[p.sede] || {}).oculta) return Object.assign(est(), { ok: false, error: "Esa sede no está disponible." });
     const k = K(p.fecha, p.sede, p.arreglo);
     const noms = (p.nombres || []).map(s => String(s).trim()).filter(Boolean);
     if (!noms.length || noms.some(n => n.length < 3)) return { ok: false, error: "Escribe nombre y apellido de cada persona." };
@@ -248,6 +270,7 @@ function demo(p) {
   }
   if (p.action === "block" && !raw.bloq.includes(p.fecha)) { raw.bloq.push(p.fecha); save(); }
   if (p.action === "unblock") { raw.bloq = raw.bloq.filter(f => f !== p.fecha); save(); }
+  if (p.action === "sede_config") { const c = raw.sedes[p.sede] = raw.sedes[p.sede] || {}; c[p.campo] = !!p.valor; save(); }
   if (p.action === "matriz") return Object.assign(adm(), { mensaje: "En modo de prueba no hay hoja Matriz." });
   return adm();
 }
@@ -274,7 +297,7 @@ function tabla(f, data, admin) {
   data.arreglos.forEach(a => { h += '<th>Arreglo ' + a.id + '<small>' + esc(a.nombre) + '</small></th>'; });
   h += '</tr></thead><tbody>';
   data.sedes.forEach(s => {
-    h += '<tr><th class="fija">' + s.id + '. ' + esc(s.nombre) + '</th>';
+    h += '<tr class="' + (s.resaltada ? 'rel ' : '') + (s.oculta ? 'oculta' : '') + '"><th class="fija">' + s.id + '. ' + esc(s.nombre) + (s.oculta ? ' (oculta)' : '') + '</th>';
     data.arreglos.forEach(a => {
       const noms = data.reservas[K(f, s.id, a.id)] || [];
       const libres = data.cupos - noms.length;
@@ -296,6 +319,7 @@ function tabla(f, data, admin) {
 }
 
 function aplicar(r) {
+  aplicarColor(r.colorResalte);
   estado = { cupos: r.cupos, completo: !!r.completo, sedes: r.sedes, arreglos: r.arreglos, days: r.days, reservas: r.reservas, participantes: r.participantes || [], claveRequerida: !!r.claveRequerida };
   cargado = true;
   dibujar();
@@ -336,7 +360,7 @@ function abrir(f, s, a) {
   $("ya").textContent = "Ya inscrito(s): " + noms.join(", ");
   // Quien ya esta en este mismo arreglo (en cualquier sede) no aparece en la lista
   const ocupados = {};
-  estado.sedes.forEach(sd => (estado.reservas[K(f, sd.id, a)] || []).forEach(n => { ocupados[nrm(n)] = true; }));
+  Object.keys(estado.reservas).forEach(k => { const q = k.split("|"); if (q[0] === f && +q[2] === a) estado.reservas[k].forEach(n => { ocupados[nrm(n)] = true; }); });
   const disp = estado.participantes.filter(n => !ocupados[nrm(n)]);
   let h = "";
   if (!estado.participantes.length) h = '<p class="sub">Aún no hay participantes inscritos en el formulario.</p>';
@@ -403,7 +427,8 @@ $("entrarAdmin").onclick = async () => {
 };
 function pintarAdmin(r) {
   adm = r;
-  estado = Object.assign({}, estado, { cupos: r.cupos, completo: !!r.completo, sedes: r.sedes, arreglos: r.arreglos, reservas: r.reservas,
+  aplicarColor(r.colorResalte);
+  estado = Object.assign({}, estado, { cupos: r.cupos, completo: !!r.completo, sedes: r.sedes.filter(s => !s.oculta), arreglos: r.arreglos, reservas: r.reservas,
                                        days: r.dias.filter(d => !d.bloqueado).map(d => d.fecha) });
   cargado = true;
   dibujar();
@@ -412,7 +437,14 @@ function pintarAdmin(r) {
     esc(etiqueta(d.fecha)) + (d.bloqueado ? ' (bloqueado)' : '') + '</option>').join("");
   $("msgPanel").textContent = r.mensaje || "";
   pintarDiaAdmin();
+  $("cfgLista").innerHTML = r.sedes.map(s => '<div class="cfgrow"><span class="n">' + s.id + '. ' + esc(s.nombre) + '</span>' +
+    '<label><input type="checkbox" data-c="resaltada" data-s="' + s.id + '"' + (s.resaltada ? ' checked' : '') + '> Resaltar</label>' +
+    '<label><input type="checkbox" data-c="oculta" data-s="' + s.id + '"' + (s.oculta ? ' checked' : '') + '> Ocultar</label></div>').join("");
 }
+$("cfgLista").onchange = ev => {
+  const i = ev.target; if (!i.dataset || !i.dataset.c) return;
+  accionAdmin({ action: "sede_config", sede: +i.dataset.s, campo: i.dataset.c, valor: i.checked });
+};
 function pintarDiaAdmin() {
   if (!admDia) { $("listaAdmin").innerHTML = '<div class="vacio">Sin días.</div>'; $("btnBloq").hidden = true; return; }
   const d = adm.dias.find(x => x.fecha === admDia);
