@@ -6,6 +6,7 @@
 <title>Agenda de arreglos</title>
 <style>
   :root { --verde:#1d9e75; --verde-bg:#e1f5ee; --amb:#d9962b; --amb-bg:#faeeda; --gris:#d3d1c7; --gris-t:#5f5e5a; --txt:#222; --borde:#c9c7bd; }
+  :root { --ancho:720px; }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   body { font-family: system-ui, sans-serif; margin:0; background:#f6f5f1; color:var(--txt); }
@@ -13,8 +14,8 @@
   h1 { font-size:20px; margin:0 0 4px; }
   header p { margin:0; font-size:14px; color:#666; }
   .modo { display:inline-block; margin-top:8px; font-size:12px; background:#faeeda; color:#633806; padding:3px 10px; border-radius:99px; }
-  .aviso { max-width:720px; margin:10px auto 0; padding:8px 12px; background:#fcebeb; color:#791f1f; border-radius:8px; font-size:12px; line-height:1.4; }
-  .wrap { max-width:720px; margin:0 auto; padding:0 12px; }
+  .aviso { max-width:var(--ancho); margin:10px auto 0; padding:8px 12px; background:#fcebeb; color:#791f1f; border-radius:8px; font-size:12px; line-height:1.4; }
+  .wrap { max-width:var(--ancho); margin:0 auto; padding:0 12px; }
 
   /* Selector de dias */
   #dias { display:flex; gap:6px; overflow-x:auto; padding:12px 0 8px; scrollbar-width:thin; }
@@ -69,13 +70,32 @@
   .pers { display:flex; justify-content:space-between; align-items:center; gap:4px; text-align:left; font-weight:600; }
   .pers + .pers { border-top:1px solid rgba(0,0,0,.1); margin-top:3px; padding-top:3px; }
   .x { border:none; background:#fff; color:#a32d2d; border-radius:6px; width:22px; height:22px; cursor:pointer; font-size:15px; line-height:1; flex:0 0 auto; }
+
+  /* Tableta: mas ancho y celdas mas comodas */
+  @media (min-width:800px) {
+    :root { --ancho:960px; }
+    h1 { font-size:24px; }
+    .chip { font-size:14px; padding:8px 14px; }
+    .dia { padding:16px; }
+    .fija { width:150px; min-width:150px; font-size:14px; }
+    .celda { min-height:64px; font-size:14px; }
+  }
+  /* PC: se ve toda la matriz y muchos mas dias a la vez */
+  @media (min-width:1200px) {
+    :root { --ancho:1280px; }
+    .fija { width:200px; min-width:200px; max-width:200px; font-size:15px; }
+    .celda { min-height:70px; font-size:15px; }
+    dialog { width:min(92vw,440px); }
+    dialog.ancho { width:min(96vw,1000px); }
+    .admin-box { max-height:64vh; }
+  }
 </style>
 </head>
 <body>
 
 <header>
   <h1>Agenda de arreglos</h1>
-  <p>Elige el día, luego toca un arreglo libre en la sede que quieras.</p>
+  <p>Elige el día, luego toca un arreglo libre en la sede que quieras, recuerda tu seleccion es un compromiso.</p>
   <span class="modo" id="modo" hidden>Modo de prueba: los datos solo se guardan en este dispositivo</span>
 </header>
 
@@ -143,7 +163,7 @@
    Si la dejas vacia, la pagina funciona en MODO DE PRUEBA (solo en este navegador):
    sin clave para inscribirse, clave de administrador = "admin".
    (Sedes, arreglos, cupos y dias reales se cambian en apps-script-arreglos.gs.) */
-const API_URL = "https://script.google.com/macros/s/AKfycbyrvSQD2-909qzJU1lN_K22Hw0VSMWMbkWr2vLOgcJlN5NYk9yNrrJczzbX5T3Jpy6MVA/exec";
+const API_URL = "";
 const TITULO = "Agenda de arreglos";
 /* ======================================= */
 const DIAS_N = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
