@@ -25,7 +25,9 @@
   /* Matriz del dia */
   .dia { background:#fff; border:1px solid var(--borde); border-radius:14px; padding:12px; margin-bottom:10px; }
   .dia h3 { margin:0 0 8px; font-size:16px; font-weight:600; }
-  .scroll { overflow-x:auto; }
+  .scroll, .scrolltop { overflow-x:auto; scrollbar-width:auto; scrollbar-color:#8a8880 #e6e4dc; }
+  .scrolltop { overflow-y:hidden; height:18px; margin-bottom:4px; }
+  .scrolltop div { height:1px; }
   table { border-collapse:separate; border-spacing:6px; min-width:100%; }
   th { font-size:12px; font-weight:600; text-align:center; padding:2px 4px; vertical-align:bottom; }
   th small { display:block; font-weight:400; color:#666; }
@@ -95,7 +97,7 @@
 
 <header>
   <h1>Agenda de arreglos</h1>
-  <p>Elige el día, luego toca un arreglo libre en la sede que quieras, recuerda tu seleccion es un compromiso.</p>
+  <p>Elige el día, luego toca un arreglo libre en la sede que quieras.</p>
   <span class="modo" id="modo" hidden>Modo de prueba: los datos solo se guardan en este dispositivo</span>
 </header>
 
@@ -163,7 +165,7 @@
    Si la dejas vacia, la pagina funciona en MODO DE PRUEBA (solo en este navegador):
    sin clave para inscribirse, clave de administrador = "admin".
    (Sedes, arreglos, cupos y dias reales se cambian en apps-script-arreglos.gs.) */
-const API_URL = "";
+const API_URL = "https://script.google.com/macros/s/AKfycbyrvSQD2-909qzJU1lN_K22Hw0VSMWMbkWr2vLOgcJlN5NYk9yNrrJczzbX5T3Jpy6MVA/exec";
 const TITULO = "Agenda de arreglos";
 /* ======================================= */
 const DIAS_N = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
@@ -250,9 +252,25 @@ function demo(p) {
   return adm();
 }
 
+/* ---------- Barra de desplazamiento superior (se muestra solo si la tabla no cabe) ---------- */
+function barraSuperior(raiz) {
+  const top = raiz.querySelector(".scrolltop"), box = raiz.querySelector(".scroll");
+  if (!top || !box) return;
+  const ajustar = () => {
+    top.firstChild.style.width = box.scrollWidth + "px";
+    top.hidden = box.scrollWidth <= box.clientWidth + 1;
+  };
+  let lock = false;
+  top.onscroll = () => { if (lock) { lock = false; return; } lock = true; box.scrollLeft = top.scrollLeft; };
+  box.onscroll = () => { if (lock) { lock = false; return; } lock = true; top.scrollLeft = box.scrollLeft; };
+  ajustar();
+}
+function barrasTodas() { barraSuperior($("matriz")); barraSuperior($("listaAdmin")); }
+window.addEventListener("resize", barrasTodas);
+
 /* ---------- Matriz (vista publica y de administrador) ---------- */
 function tabla(f, data, admin) {
-  let h = '<div class="scroll"><table><thead><tr><th class="fija">Sede / lugar</th>';
+  let h = '<div class="scrolltop"><div></div></div><div class="scroll"><table><thead><tr><th class="fija">Sede / lugar</th>';
   data.arreglos.forEach(a => { h += '<th>Arreglo ' + a.id + '<small>' + esc(a.nombre) + '</small></th>'; });
   h += '</tr></thead><tbody>';
   data.sedes.forEach(s => {
@@ -293,6 +311,7 @@ function dibujar() {
   }
   $("dias").innerHTML = estado.days.map(f => '<button class="chip' + (f === diaSel ? ' activo' : '') + '" data-f="' + f + '">' + esc(corta(f)) + '</button>').join("");
   mat.innerHTML = '<div class="dia"><h3>' + esc(etiqueta(diaSel)) + '</h3>' + tabla(diaSel, estado, false) + '</div>';
+  barraSuperior(mat);
 }
 $("dias").onclick = ev => {
   const b = ev.target.closest(".chip"); if (!b) return;
@@ -400,6 +419,7 @@ function pintarDiaAdmin() {
   $("btnBloq").hidden = false;
   $("btnBloq").textContent = d.bloqueado ? "Desbloquear día" : "Bloquear día";
   $("listaAdmin").innerHTML = (d.bloqueado ? '<p class="bloqnota">Día bloqueado: nadie puede inscribirse.</p>' : '') + tabla(admDia, adm, true);
+  barraSuperior($("listaAdmin"));
 }
 $("selDia").onchange = () => { admDia = $("selDia").value; $("msgPanel").textContent = ""; pintarDiaAdmin(); };
 
