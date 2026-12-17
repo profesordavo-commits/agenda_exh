@@ -49,6 +49,7 @@
   .leyenda { display:flex; gap:14px; justify-content:center; flex-wrap:wrap; font-size:13px; margin:10px 0; }
   .leyenda i { display:inline-block; width:14px; height:14px; border-radius:4px; vertical-align:middle; margin-right:5px; border:1px solid; }
   .acciones { text-align:center; padding-bottom:30px; }
+  a.link { display:inline-block; margin-top:6px; color:#185fa5; font-size:14px; }
   button.link { background:none; border:none; color:#185fa5; text-decoration:underline; cursor:pointer; font-size:14px; }
 
   /* Dialogos */
@@ -126,6 +127,7 @@
 <header>
   <h1>Agenda de arreglos</h1>
   <p>Elige el día, luego toca un arreglo libre en la sede que quieras.</p>
+  <div><a class="link" id="lnkCorreccion" target="_blank" rel="noopener" hidden>¿Te equivocaste? Solicita una corrección</a></div>
   <span class="modo" id="modo" hidden>Modo de prueba: los datos solo se guardan en este dispositivo</span>
 </header>
 
@@ -217,6 +219,8 @@
    (Sedes, arreglos, cupos y dias reales se cambian en apps-script-arreglos.gs.) */
 const API_URL = "https://script.google.com/macros/s/AKfycbyrvSQD2-909qzJU1lN_K22Hw0VSMWMbkWr2vLOgcJlN5NYk9yNrrJczzbX5T3Jpy6MVA/exec";
 const TITULO = "Agenda de arreglos";
+/* Formulario para pedir correcciones al administrador (deja "" para ocultar el enlace). */
+const FORM_CORRECCION_URL = "https://forms.gle/DnRqm61k6VYWaGxi6";
 /* ======================================= */
 const DIAS_N = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
 const MESES = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
@@ -638,6 +642,7 @@ $("persAplicar").onclick = async () => {
 document.title = TITULO;
 document.querySelector("h1").textContent = TITULO;
 if (!API_URL) $("modo").hidden = false;
+if (/^https:\/\//.test(FORM_CORRECCION_URL)) { $("lnkCorreccion").href = FORM_CORRECCION_URL; $("lnkCorreccion").hidden = false; }
 
 async function cargar() {
   try {
