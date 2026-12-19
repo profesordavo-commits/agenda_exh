@@ -37,9 +37,13 @@
   tr.oculta { opacity:.45; }
   .fija { position:sticky; left:0; background:#fff; z-index:1; text-align:left; min-width:110px; max-width:140px; vertical-align:middle; font-size:13px; padding:3px 8px; }
   td { padding:3px; }
-  .celda { display:block; width:100%; min-width:100px; min-height:58px; border-radius:10px; font-size:13px; font-weight:600; padding:6px 4px; text-align:center; line-height:1.3; overflow-wrap:anywhere; border:1px solid; }
+  .celda { position:relative; display:block; width:100%; min-width:100px; min-height:58px; border-radius:10px; font-size:13px; font-weight:600; padding:6px 4px; text-align:center; line-height:1.3; overflow-wrap:anywhere; border:1px solid; }
   button.celda { cursor:pointer; font-family:inherit; }
   .celda small { display:block; font-weight:400; font-size:11px; margin-top:2px; }
+  .nota { position:absolute; top:1px; right:3px; font-size:13px; line-height:1; padding:3px; cursor:help; }
+  #tip { position:fixed; z-index:99999; max-width:min(280px,90vw); background:#222; color:#fff; padding:8px 10px; border-radius:8px; font-size:13px; line-height:1.45; white-space:pre-line; pointer-events:none; box-shadow:0 4px 16px rgba(0,0,0,.3); }
+  .pnota { margin-top:6px; padding:8px 10px; font-size:14px; }
+  .hint { font-size:12px; color:#777; margin:10px 0 0; }
   .libre { background:var(--verde-bg); border-color:var(--verde); color:#085041; }
   .medio { background:var(--amb-bg); border-color:var(--amb); color:#633806; }
   .lleno { background:var(--gris); border-color:#b4b2a9; color:var(--gris-t); }
@@ -57,7 +61,7 @@
   dialog::backdrop { background:rgba(0,0,0,.45); }
   dialog h2 { margin:0 0 4px; font-size:18px; }
   .sub { margin:0 0 8px; font-size:14px; color:#555; }
-  .ya { font-size:13px; background:var(--amb-bg); color:#633806; padding:6px 10px; border-radius:8px; margin:6px 0; }
+  .ya { white-space:pre-line; font-size:13px; background:var(--amb-bg); color:#633806; padding:6px 10px; border-radius:8px; margin:6px 0; }
   label { display:block; font-size:13px; margin:10px 0 4px; color:#555; }
   input, select { width:100%; padding:10px; font-size:16px; border:1px solid var(--borde); border-radius:8px; background:#fff; }
   .btns { display:flex; gap:8px; margin-top:16px; }
@@ -139,6 +143,7 @@
     <span><i class="libre"></i>Libre</span>
     <span><i class="medio"></i>Con cupo</span>
     <span><i class="lleno"></i>Completo</span>
+    <span>💬 Con observación</span>
   </div>
 </div>
 <div class="acciones"><button class="link" id="btnAdmin">Administrador</button></div>
@@ -237,7 +242,7 @@ function aplicarColor(hex) {
 }
 const buscar = (lst, id) => lst.find(x => x.id === id) || { id, nombre: String(id) };
 
-let estado = { cupos: 2, completo: false, sedes: [], arreglos: [], days: [], reservas: {}, participantes: [], claveRequerida: false };
+let estado = { cupos: 2, completo: false, sedes: [], arreglos: [], days: [], reservas: {}, notas: {}, participantes: [], claveRequerida: false };
 let cargado = false;
 let diaSel = null;   // dia mostrado en la vista publica
 let sel = null;      // celda que se esta inscribiendo
@@ -276,7 +281,7 @@ function demo(p) {
   const ARR = [{ id: 1, nombre: "06-08 AM" }, { id: 2, nombre: "08-10 AM" }, { id: 3, nombre: "10-12 M" }, { id: 4, nombre: "02-04 PM" }];
   const PART = ["Andres Gomez", "Berta Diaz", "Jesus Mora", "Juan Perez", "Julio Rios", "Luis Castro", "Maria Lopez", "Martin Ruiz", "Oscar Rojas"];
   const raw = JSON.parse(localStorage.getItem("arreglos_demo") || '{"res":{},"bloq":[]}');
-  raw.sedes = raw.sedes || {}; raw.apr = raw.apr || {};
+  raw.sedes = raw.sedes || {}; raw.apr = raw.apr || {}; raw.notas = raw.notas || {};
   const aprob = n => n in raw.apr ? raw.apr[n] : true;   // por defecto todos aprobados
   const pers = () => PART.map((n, i) => ({ fila: i + 2, nombre: n, aprobado: aprob(n),
     campos: [{ k: "Teléfono", v: "31800000" + i }, { k: "Dirección", v: "Calle " + (i + 1) + " # 10-20" }] }));
@@ -287,7 +292,7 @@ function demo(p) {
     const d = new Date(); d.setDate(d.getDate() + i);
     cand.push(d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()));
   }
-  const base = todas => ({ ok: true, cupos: CUPOS, completo: false, colorResalte: "#f4b400", arreglos: ARR, reservas: raw.res, participantes: PART.filter(aprob),
+  const base = todas => ({ ok: true, cupos: CUPOS, completo: false, colorResalte: "#f4b400", arreglos: ARR, reservas: raw.res, notas: raw.notas, participantes: PART.filter(aprob),
     sedes: SEDES.map(s => ({ id: s.id, nombre: s.nombre, oculta: !!(raw.sedes[s.id] || {}).oculta, resaltada: !!(raw.sedes[s.id] || {}).resaltada }))
                 .filter(s => todas || !s.oculta) });
   const est = () => Object.assign(base(false), { days: cand.filter(f => !raw.bloq.includes(f)), claveRequerida: false });
@@ -307,6 +312,7 @@ function demo(p) {
       const c = noms.find(n => l.includes(nrm(n)));
       if (c) return Object.assign(est(), { ok: false, error: c + " ya está inscrito(a) en el arreglo " + p.arreglo + " en " + s.nombre + " ese día. No puede estar en dos sedes a la misma hora." });
     }
+    (p.notas || []).forEach((t, i) => { t = String(t || "").trim().slice(0, 80); if (t && noms[i]) (raw.notas[k] = raw.notas[k] || []).push({ n: noms[i], t }); });
     raw.res[k] = ya.concat(noms); save(); return est();
   }
   if (p.adminKey !== "admin") return { ok: false, error: "Clave incorrecta." };
@@ -314,6 +320,7 @@ function demo(p) {
     const k = K(p.fecha, p.sede, p.arreglo), l = raw.res[k] || [], i = l.indexOf(p.nombre);
     if (i >= 0) l.splice(i, 1);
     if (!l.length) delete raw.res[k];
+    raw.notas[k] = (raw.notas[k] || []).filter(x => x.n !== p.nombre); if (!raw.notas[k].length) delete raw.notas[k];
     save();
   }
   if (p.action === "block" && !raw.bloq.includes(p.fecha)) { raw.bloq.push(p.fecha); save(); }
@@ -345,6 +352,31 @@ function barraSuperior(raiz) {
 function barrasTodas() { barraSuperior($("matriz")); barraSuperior($("listaAdmin")); }
 window.addEventListener("resize", barrasTodas);
 
+/* ---------- Aviso flotante (observaciones): mouse = al pasar por encima, celular = al tocar el 💬 ---------- */
+const puedeHover = window.matchMedia("(hover: hover)").matches;
+const tip = document.createElement("div"); tip.id = "tip"; tip.hidden = true; document.body.appendChild(tip);
+let tipFuente = null;
+function mostrarTip(el) {
+  if (!el || !el.dataset.tip) return;
+  const host = el.closest("dialog") || document.body;   // dentro de un dialogo modal, el aviso debe vivir en el dialogo
+  if (tip.parentNode !== host) host.appendChild(tip);
+  tip.textContent = el.dataset.tip; tip.hidden = false; tipFuente = el;
+  const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+  const x = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), window.innerWidth - w - 8);
+  let y = r.top - h - 8; if (y < 8) y = r.bottom + 8;
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+function ocultarTip() { tip.hidden = true; tipFuente = null; }
+function toggleTip(el) { if (tipFuente === el && !tip.hidden) ocultarTip(); else mostrarTip(el); }
+function enlazarHover(raiz) {
+  if (!puedeHover) return;
+  raiz.addEventListener("mouseover", ev => { const c = ev.target.closest("[data-tip]"); if (!c) ocultarTip(); else if (c !== tipFuente) mostrarTip(c); });
+  raiz.addEventListener("mouseleave", ocultarTip);
+}
+enlazarHover($("matriz")); enlazarHover($("listaAdmin"));
+document.addEventListener("click", ev => { if (!ev.target.closest(".nota")) ocultarTip(); });
+window.addEventListener("scroll", ocultarTip, true);
+
 /* ---------- Matriz (vista publica y de administrador) ---------- */
 function tabla(f, data, admin) {
   let h = '<div class="scrolltop"><div></div></div><div class="scroll"><table><thead><tr><th class="fija">Sede / lugar</th>';
@@ -356,14 +388,17 @@ function tabla(f, data, admin) {
       const noms = data.reservas[K(f, s.id, a.id)] || [];
       const libres = data.cupos - noms.length;
       const cls = libres <= 0 ? "lleno" : (noms.length ? "medio" : "libre");
+      const nts = (data.notas || {})[K(f, s.id, a.id)] || [];
+      const tip = nts.length ? ' data-tip="' + esc(nts.map(x => x.n + ' dice: "' + x.t + '"').join("\n")) + '"' : '';
+      const ico = nts.length ? '<span class="nota">💬</span>' : '';
       const nota = noms.length && libres > 0 ? '<small>' + libres + (libres === 1 ? ' cupo libre' : ' cupos libres') + '</small>' : '';
       if (admin) {
-        h += '<td><div class="celda ' + cls + '">' + (noms.length
+        h += '<td><div class="celda ' + cls + '"' + tip + '>' + ico + (noms.length
           ? noms.map(n => '<span class="pers"><span>' + esc(n) + '</span><button class="x" title="Liberar" data-f="' + f +
               '" data-s="' + s.id + '" data-a="' + a.id + '" data-nom="' + esc(n) + '">&times;</button></span>').join("") + nota
           : 'libre') + '</div></td>';
       } else {
-        h += '<td><button class="celda ' + cls + '" data-s="' + s.id + '" data-a="' + a.id + '">' +
+        h += '<td><button class="celda ' + cls + '" data-s="' + s.id + '" data-a="' + a.id + '"' + tip + '>' + ico +
              (noms.length ? noms.map(esc).join("<br>") : "Libre") + nota + '</button></td>';
       }
     });
@@ -374,7 +409,7 @@ function tabla(f, data, admin) {
 
 function aplicar(r) {
   aplicarColor(r.colorResalte);
-  estado = { cupos: r.cupos, completo: !!r.completo, sedes: r.sedes, arreglos: r.arreglos, days: r.days, reservas: r.reservas, participantes: r.participantes || [], claveRequerida: !!r.claveRequerida };
+  estado = { cupos: r.cupos, completo: !!r.completo, sedes: r.sedes, arreglos: r.arreglos, days: r.days, reservas: r.reservas, notas: r.notas || {}, participantes: r.participantes || [], claveRequerida: !!r.claveRequerida };
   cargado = true;
   dibujar();
 }
@@ -388,6 +423,7 @@ function dibujar() {
     return;
   }
   $("dias").innerHTML = estado.days.map(f => '<button class="chip' + (f === diaSel ? ' activo' : '') + '" data-f="' + f + '">' + esc(corta(f)) + '</button>').join("");
+  ocultarTip();
   mat.innerHTML = '<div class="dia"><h3>' + esc(etiqueta(diaSel)) + '</h3>' + tabla(diaSel, estado, false) + '</div>';
   barraSuperior(mat);
 }
@@ -397,6 +433,8 @@ $("dias").onclick = ev => {
   const act = $("dias").querySelector(".activo"); if (act) act.scrollIntoView({ block: "nearest", inline: "center" });
 };
 $("matriz").onclick = ev => {
+  const ic = ev.target.closest(".nota");   // tocar el 💬 muestra la observacion y NO abre la inscripcion
+  if (ic) { if (!puedeHover) toggleTip(ic.closest("[data-tip]")); return; }
   const b = ev.target.closest("button.celda");
   if (!b || b.classList.contains("lleno")) return;
   abrir(diaSel, +b.dataset.s, +b.dataset.a);
@@ -411,7 +449,8 @@ function abrir(f, s, a) {
   $("tituloCita").textContent = "Arreglo " + a + " · " + buscar(estado.arreglos, a).nombre;
   $("subCita").textContent = buscar(estado.sedes, s).nombre + " — " + etiqueta(f);
   $("ya").hidden = !noms.length;
-  $("ya").textContent = "Ya inscrito(s): " + noms.join(", ");
+  const ntsDlg = (estado.notas || {})[K(f, s, a)] || [];
+  $("ya").textContent = "Ya inscrito(s): " + noms.join(", ") + ntsDlg.map(x => '\n' + x.n + ' dice: "' + x.t + '"').join("");
   // Quien ya esta en este mismo arreglo (en cualquier sede) no aparece en la lista
   const ocupados = {};
   Object.keys(estado.reservas).forEach(k => { const q = k.split("|"); if (q[0] === f && +q[2] === a) estado.reservas[k].forEach(n => { ocupados[nrm(n)] = true; }); });
@@ -423,8 +462,10 @@ function abrir(f, s, a) {
     const opts = '<option value="">— Elige una persona —</option>' + disp.map(n => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join("");
     for (let i = 0; i < libres; i++) {
       const opc = i > 0 && !estado.completo ? " (opcional)" : "";
-      h += '<label for="p' + i + '">Persona ' + (noms.length + i + 1) + opc + '</label><select id="p' + i + '" class="pnom">' + opts + '</select>';
+      h += '<label for="p' + i + '">Persona ' + (noms.length + i + 1) + opc + '</label><select id="p' + i + '" class="pnom">' + opts + '</select>' +
+           '<input class="pnota" maxlength="80" placeholder="Observación (opcional, breve)" autocomplete="off">';
     }
+    h += '<p class="hint">Las observaciones son públicas: no escribas datos personales ni de salud.</p>';
   }
   $("campos").innerHTML = h;
   const hayLista = disp.length > 0;
@@ -439,14 +480,16 @@ $("cerrarCita").onclick = () => $("dlgCita").close();
 $("okCita").onclick = async () => {
   const msg = $("msgCita");
   const ins = [...document.querySelectorAll("#campos .pnom")].map(i => i.value.trim().replace(/\s+/g, " "));
-  const nombres = ins.filter(Boolean);
+  const notasIn = [...document.querySelectorAll("#campos .pnota")].map(i => i.value.trim().replace(/\s+/g, " "));
+  const nombres = [], notas = [];
+  ins.forEach((n, i) => { if (n) { nombres.push(n); notas.push(notasIn[i] || ""); } });
   msg.className = "msg";
   if (!ins[0]) { msg.textContent = "Elige la primera persona de la lista."; return; }
   if (new Set(nombres.map(nrm)).size < nombres.length) { msg.textContent = "Elegiste la misma persona dos veces."; return; }
   if (estado.completo && nombres.length < ins.length) { msg.textContent = "Debes elegir " + ins.length + " personas en este arreglo."; return; }
   $("okCita").disabled = true; msg.textContent = "Inscribiendo…";
   try {
-    const r = await api({ action: "book", fecha: sel.f, sede: sel.s, arreglo: sel.a, nombres, key: $("clave").value.trim() });
+    const r = await api({ action: "book", fecha: sel.f, sede: sel.s, arreglo: sel.a, nombres, notas, key: $("clave").value.trim() });
     if (r.reservas && r.days) aplicar(r);
     if (r.ok) {
       $("formCita").hidden = true; $("okCita").hidden = true; $("ya").hidden = true;
@@ -486,7 +529,7 @@ $("entrarAdmin").onclick = async () => {
 function pintarAdmin(r) {
   adm = r;
   aplicarColor(r.colorResalte);
-  estado = Object.assign({}, estado, { cupos: r.cupos, completo: !!r.completo, sedes: r.sedes.filter(s => !s.oculta), arreglos: r.arreglos, reservas: r.reservas,
+  estado = Object.assign({}, estado, { cupos: r.cupos, completo: !!r.completo, sedes: r.sedes.filter(s => !s.oculta), arreglos: r.arreglos, reservas: r.reservas, notas: r.notas || {},
                                        days: r.dias.filter(d => !d.bloqueado).map(d => d.fecha) });
   cargado = true;
   dibujar();
@@ -580,6 +623,7 @@ $("btnBloq").onclick = () => {
 };
 $("btnMatriz").onclick = () => { $("msgPanel").textContent = "Actualizando…"; accionAdmin({ action: "matriz" }); };
 $("listaAdmin").onclick = ev => {
+  const ic = ev.target.closest(".nota"); if (ic) { if (!puedeHover) toggleTip(ic.closest("[data-tip]")); return; }
   const b = ev.target.closest("button.x"); if (!b) return;
   const s = +b.dataset.s, a = +b.dataset.a;
   if (!confirm("¿Liberar a " + b.dataset.nom + " del arreglo " + a + " (" + buscar(adm.arreglos, a).nombre + "), " +
